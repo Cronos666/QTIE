@@ -62,7 +62,7 @@ Eigen::MatrixXcd numerov(
       
       //no copy data swap
       std::swap(prev_weight, curr_weight);
-      std::swap(curr_weight, prev_weight);
+      std::swap(curr_weight, next_weight);
 
     }
 

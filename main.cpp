@@ -20,57 +20,66 @@
 #include <complex>
 #include <Eigen/Dense>
 #include "dirac.h"
+#include <cmath>
+#include <vector>
 
 using namespace Eigen;
+using namespace std;
 
-struct PotConst{
-  double e;
-  double hdash;
-  double eps0;
-  double Z1,Z2;
-  double beta2,beta4;
-  double Rd0,Ralfa;
-  double a;
-  double v0;
-  double l;
+struct PotConst {
+    double hbar = 197.32698;        // MeV * fm
+    double k = 1.4399645;  // MeV * fm
+    double Z1 = 92.0;               // Uranium daughter
+    double Z2 = 2.0;                // Alpha particle
+    double meow = 3663.9;           // Reduced mass (MeV) for Pu-240 -> U-236 + alpha
+    double beta2 = 0.215;
+    double beta4 = 0.093;
+    double Rd0 = 7.41;              // fm
+    double Ralfa = 1.9;             // fm
+    double a = 0.55;                // fm
+    double v0 = 150.0;              // MeV
+    int l = 0;
+    double con = 2*meow/(hbar*hbar);
+};
+
+
+double potential(const PotConst& Vcon, double r, double theta) {
+    double cosin = cos(theta);
+    double cosin2 = cosin * cosin;
+    double y20 = sqrt(5.0 / (16.0 * M_PI)) * (3.0 * cosin2 - 1.0);
+    double y40 = (3.0 / (16.0 * sqrt(M_PI))) * (35.0 * cosin2 * cosin2 - 30.0 * cosin2 + 3.0);
+
+    double R = Vcon.Rd0 * (1.0 + Vcon.beta2 * y20 + Vcon.beta4 * y40) + Vcon.Ralfa;
+
+    // Coulomb potential
+    double Vc = Vcon.Z1 * Vcon.Z2 * Vcon.k;
+    if (r <= R) {
+        Vc *= (1.0 / (2.0 * R)) * (3.0 - (r * r) / (R * R));
+    } else {
+        double ratio = Vcon.Rd0 / r;
+        double s = 1.0
+                 + (3.0 / 5.0) * ratio * ratio * Vcon.beta2 * y20
+                 + (1.0 / 3.0) * std::pow(ratio, 4) * Vcon.beta4 * y40;
+        Vc *= s / r;
+    }
+
+    // Woods-Saxon nuclear potential
+    double Vw = -Vcon.v0 / (1.0 + std::exp((r - R) / Vcon.a));
+
+    // Centrifugal potential
+    double Vcfg = 0.0;
+    //0 div safety
+    if (Vcon.l > 0 && r > 1e-12) {
+        Vcfg = (Vcon.hbar * Vcon.hbar * Vcon.l * (Vcon.l + 1)) / (2.0 * Vcon.meow * r * r);
+    }
+
+    return Vc + Vw + Vcfg;
 }
-PotConst Vtot;
-Vtot.e=1.602176620899e-19;
-Vtot.hdash=1.05457180013e-34;
-Vtot.Z1 = 92;
-Vtot.Z2 = 2;
-Vtot.beta2 = 0.215;
-Vtot.beta4 = 0.093;
-Vtot.Rd0 = 7.41e-15;
-Vtot.a = 0.55e-15;
-Vtot.v0 = 150*Vtot.e*1e6;
-Vtot.l = 0;
-Vtot.eps0=8.854187817e-12;
-Vtot.Ralfa=1.9e-15;
 
-double potential(PotConst Vcon, double theta){
 
-  double y20;
-  double y40;
 
-  double R=Vcon.Rd0*(1+Vcon.beta2*y20+ Vcon.beta4*y40)+Vcon.Ralfa;
 
-  //R=R(θ), y20=y20(θ), y40=y40(θ)
-  double Vc= Vcon.Z1*Vcon.Z2*Vcon.e*Vcon.e/(4*M_PI*Vcon.eps0);
-  if (r<=R){
-    Vc*= (1/2*R)*(3 - r*r/(R*R));
-  }else{
-    double s=1+3*Vcon.Rd0*Vcon.Rd0*Vcon.beta2*.y20/(5*r*r);
-    s+=pow( (Vcon.Rd0/r),4)*Vcon.beta4*y40/3;
-    Vc*=s/r;
-  }
 
-  double Vw= -v0/(1+ exp((r-R)/a);
-
-  double Vcfg = hdash*hdash*l*(l+1)/(2*mu*r*r) 
-  //trzeba dodać meow
-  return sum;
-}
 
 
 
@@ -79,4 +88,33 @@ int main (int argc, char *argv[]) {
   std::cout<<" Quantum Time-dependent Isotope Engine\n";
   std::cout<<"---------------------------------------\n";
   return 0;
+
+
+  PotConst Vtot;
+
+  const Eigen::Index angles = 20;
+  VectorXd theta = VectorXd::LinSpaced(angles, 0, M_PI/2.0);
+
+  complex<double> E(4.20, 0.0);
+  double dr = 0.01;
+  Index steps = 8000;
+
+
+  Dirac y0(angles);
+  Dirac y1(angles, std::pow(dr, Vtot.l + 1));
+
+  auto g_func = [&](Eigen::Index step) -> Dirac {
+    double r = (step == 0) ? dr : step * dr;
+    Dirac k2=angles;
+    for (Eigen::Index j = 0; j < angles; ++j) {
+        double V = potential(Vtot, r, theta(j));
+        k2.set(j, Vtot.con * (E - V));
+    }
+    return k2;
+  };
+
+
+ // matrix = numerov(y0,y1
+
+
 }

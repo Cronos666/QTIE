@@ -44,6 +44,9 @@ public:
   //Empty vec constructor | example 4qbit vec: Dirac empty_state(4)
   Dirac(Index size) : vec(VectorXcd::Zero(size)){
   }
+  //Constructor  with same values val|1> | example Dirac omega(4, M_PI)
+  Dirac(Index size, std::complex<double> val) : vec(VectorXcd::Constant(size, val)){
+  }
 
   //getters
   const VectorXcd& ket() const{
