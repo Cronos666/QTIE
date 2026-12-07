@@ -19,9 +19,11 @@
 #include <iostream>
 #include <complex>
 #include <Eigen/Dense>
+#include "Eigen/Core"
 #include "dirac.h"
+#include "numet.h"
 #include <cmath>
-#include <vector>
+#include <cstdio>
 
 using namespace Eigen;
 using namespace std;
@@ -87,12 +89,11 @@ int main (int argc, char *argv[]) {
   std::cout<<"---------------------------------------\n";
   std::cout<<" Quantum Time-dependent Isotope Engine\n";
   std::cout<<"---------------------------------------\n";
-  return 0;
 
 
   PotConst Vtot;
 
-  const Eigen::Index angles = 20;
+  const Eigen::Index angles = 666;
   VectorXd theta = VectorXd::LinSpaced(angles, 0, M_PI/2.0);
 
   complex<double> E(4.20, 0.0);
@@ -103,18 +104,64 @@ int main (int argc, char *argv[]) {
   Dirac y0(angles);
   Dirac y1(angles, std::pow(dr, Vtot.l + 1));
 
-  auto g_func = [&](Eigen::Index step) -> Dirac {
+  auto g = [&](Eigen::Index step) -> VectorXcd{
     double r = (step == 0) ? dr : step * dr;
     Dirac k2=angles;
     for (Eigen::Index j = 0; j < angles; ++j) {
         double V = potential(Vtot, r, theta(j));
         k2.set(j, Vtot.con * (E - V));
     }
-    return k2;
+    return k2.ket();
   };
 
 
- // matrix = numerov(y0,y1
+  auto matrix = numerov(y0.ket(),y1.ket(),g,dr,steps);
 
+FILE* gp = popen("gnuplot", "w");
+if (!gp) {
+    std::cerr << "Failed to open gnuplot pipe.\n";
+    return 1;
+}
 
+std::fprintf(gp, "$vol << EOD\n");
+double limit = 15.0; // fm (-15 to +15 fm)
+double step  = 0.75; // fm grid spacing
+
+for (double x = -limit; x <= limit; x += step) {
+    for (double y = -limit; y <= limit; y += step) {
+        for (double z = -limit; z <= limit; z += step) {
+            double r = std::sqrt(x * x + y * y + z * z);
+            if (r > limit || r < 1e-6) continue;
+
+            // Cut away the front octant so the interior well is visible
+            if (x > 0.0 && y < 0.0 && z > 0.0) continue;
+
+            // z is the nuclear symmetry axis
+            double theta_3d = std::acos(z / r);
+            double V = potential(Vtot, r, theta_3d);
+
+            std::fprintf(gp, "%.3f %.3f %.3f %.3f\n", x, y, z, V);
+        }
+    }
+}
+std::fprintf(gp, "EOD\n");
+
+std::fprintf(gp,
+    "set terminal qt size 1000,800 enhanced font 'Sans,11'\n"
+    "set title 'Pu 3D Deformed Potential V(x, y, z) [MeV]'\n"
+    "set xlabel 'x [fm]'\n"
+    "set ylabel 'y [fm]'\n"
+    "set zlabel 'z [fm]'\n"
+    "set cblabel 'V [MeV]'\n"
+    "set view equal xyz\n"            // True 1:1:1 aspect ratio so deformation isn't distorted
+    "set palette rgbformulae 33,13,10\n"
+    "set cbrange [-140:35]\n"
+    "set ticslevel 0\n"
+    "splot $vol using 1:2:3:4 with points pt 7 ps 0.85 palette notitle\n"
+    "pause mouse close\n"             // Keeps interactive mouse rotation alive until window closes
+);
+
+std::fflush(gp);
+pclose(gp);
+  return 0;
 }
