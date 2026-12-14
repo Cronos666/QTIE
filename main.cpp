@@ -147,7 +147,7 @@ for (double x = -limit; x <= limit; x += step) {
 std::fprintf(gp, "EOD\n");
 
 std::fprintf(gp,
-    "set terminal qt size 1000,800 enhanced font 'Sans,11'\n"
+    "set terminal x11 size 1000,800 enhanced font 'Sans,11'\n"
     "set title 'Pu 3D Deformed Potential V(x, y, z) [MeV]'\n"
     "set xlabel 'x [fm]'\n"
     "set ylabel 'y [fm]'\n"
