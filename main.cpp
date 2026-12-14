@@ -87,81 +87,89 @@ double potential(const PotConst& Vcon, double r, double theta) {
 
 int main (int argc, char *argv[]) {
   std::cout<<"---------------------------------------\n";
-  std::cout<<" Quantum Time-dependent Isotope Engine\n";
+  std::cout<<" Quantum Time-independent Isotope Engine\n";
   std::cout<<"---------------------------------------\n";
 
+  PotConst Vtot;  
 
-  PotConst Vtot;
+  //2PI circle
+  const Eigen::Index angles = 360;
+  VectorXd theta = VectorXd::LinSpaced(angles, 0.0, 2.0 * M_PI);
 
-  const Eigen::Index angles = 666;
-  VectorXd theta = VectorXd::LinSpaced(angles, 0, M_PI/2.0);
-
-  complex<double> E(4.20, 0.0);
+    // Arbitrary alpha energy (e.g., 5.26 MeV)
+  complex<double> E(5.26, 0.0);
   double dr = 0.01;
-  Index steps = 8000;
+  Index steps = 8000; // r_max = 80 fm (well past the ~50.4 fm turning point)
 
-
+  //starting vector for Θ
   Dirac y0(angles);
   Dirac y1(angles, std::pow(dr, Vtot.l + 1));
 
-  auto g = [&](Eigen::Index step) -> VectorXcd{
-    double r = (step == 0) ? dr : step * dr;
-    Dirac k2=angles;
-    for (Eigen::Index j = 0; j < angles; ++j) {
-        double V = potential(Vtot, r, theta(j));
-        k2.set(j, Vtot.con * (E - V));
-    }
-    return k2.ket();
-  };
+  auto g = [&](Eigen::Index step) -> VectorXcd {
+      double r = (step == 0) ? dr : step * dr;
+      Dirac k2(angles);
+      for (Eigen::Index j = 0; j < angles; ++j) {
+          double V = potential(Vtot, r, theta(j));
+          k2.set(j, Vtot.con * (E - V));
+      }
+      return k2.ket();
+    };
 
+    // |u(r,Θ)> = r |ѱ(r,Θ)>
+    MatrixXcd u = numerov(y0.ket(), y1.ket(), g, dr, steps);
 
-  auto matrix = numerov(y0.ket(),y1.ket(),g,dr,steps);
-
-FILE* gp = popen("gnuplot", "w");
-if (!gp) {
-    std::cerr << "Failed to open gnuplot pipe.\n";
-    return 1;
-}
-
-std::fprintf(gp, "$vol << EOD\n");
-double limit = 15.0; // fm (-15 to +15 fm)
-double step  = 0.75; // fm grid spacing
-
-for (double x = -limit; x <= limit; x += step) {
-    for (double y = -limit; y <= limit; y += step) {
-        for (double z = -limit; z <= limit; z += step) {
-            double r = std::sqrt(x * x + y * y + z * z);
-            if (r > limit || r < 1e-6) continue;
-
-            // Cut away the front octant so the interior well is visible
-            if (x > 0.0 && y < 0.0 && z > 0.0) continue;
-
-            // z is the nuclear symmetry axis
-            double theta_3d = std::acos(z / r);
-            double V = potential(Vtot, r, theta_3d);
-
-            std::fprintf(gp, "%.3f %.3f %.3f %.3f\n", x, y, z, V);
+    // Normalize each angle inside the nuclear well (0 to 10 fm)
+    // so all orientations start on an equal amplitude scale
+    Index idx_well = static_cast<Index>(10.0 / dr);
+    for (Index j = 0; j < angles; ++j) {
+        double norm_sq = u.row(j).head(idx_well).squaredNorm() * dr;
+        if (norm_sq > 0.0) {
+            u.row(j) /= std::sqrt(norm_sq);
         }
     }
-}
-std::fprintf(gp, "EOD\n");
 
-std::fprintf(gp,
-    "set terminal x11 size 1000,800 enhanced font 'Sans,11'\n"
-    "set title 'Pu 3D Deformed Potential V(x, y, z) [MeV]'\n"
-    "set xlabel 'x [fm]'\n"
-    "set ylabel 'y [fm]'\n"
-    "set zlabel 'z [fm]'\n"
-    "set cblabel 'V [MeV]'\n"
-    "set view equal xyz\n"            // True 1:1:1 aspect ratio so deformation isn't distorted
-    "set palette rgbformulae 33,13,10\n"
-    "set cbrange [-140:35]\n"
-    "set ticslevel 0\n"
-    "splot $vol using 1:2:3:4 with points pt 7 ps 0.85 palette notitle\n"
-    "pause mouse close\n"             // Keeps interactive mouse rotation alive until window closes
-);
+    // Pipe wavefunction to gnuplot (interactive x11)
+    FILE* gp = popen("gnuplot", "w");
+    if (!gp) {
+        std::cerr << "Failed to open gnuplot pipe.\n";
+        return 1;
+    }
 
-std::fflush(gp);
-pclose(gp);
+    std::fprintf(gp, "$wave << EOD\n");
+    for (Index j = 0; j < angles; ++j) {
+        double c = std::cos(theta(j));
+        double s = std::sin(theta(j));
+        for (Index i = 1; i < steps; i += 40) { // 200 radial points out to 80 fm
+            double r = i * dr;
+            double z   = r * c;
+            double rho = r * s;
+            double log_u = std::abs(u(j, i));
+            //double log_u = std::log10(std::abs(u(j, i)) + 1e-300);
+            double re_u  = u(j, i).real();
+
+            std::fprintf(gp, "%.4f %.4f %.6f %.6e\n", z, rho, log_u, re_u);
+        }
+        std::fprintf(gp, "\n");
+    }
+    std::fprintf(gp, "EOD\n");
+
+    std::fprintf(gp,
+        "set terminal x11 size 1000,800 enhanced font 'Sans,11'\n"
+        "set title 'Alpha Wavefunction log10|u(z, ρ)| at E = %.2f MeV'\n"
+        "set xlabel 'z [fm]'\n"
+        "set ylabel '$\rho$ [fm]'\n"
+        "set zlabel 'log10|u|' rotate by 90\n"
+        "set view equal xy\n"
+        "set pm3d at sb depthorder\n"
+        "set palette rgbformulae 33,13,10\n"
+        "splot $wave using 1:2:3 with pm3d notitle\n"
+        "pause mouse close\n",
+        E.real()
+    );
+
+    std::fflush(gp);
+    pclose(gp);
+
+
   return 0;
 }
