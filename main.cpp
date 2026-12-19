@@ -34,7 +34,7 @@ struct PotConst {
     double k = 1.4399645;           // e^2 / (4 * pi * eps0) [MeV * fm]
     double Z1 = 92.0;               // Uranium daughter
     double Z2 = 2.0;                // Alpha particle
-    double meow = 3663.9;           // Reduced mass (MeV) for Pu-240 -> U-236 + alpha
+    double meow = 3663.6;           // Reduced mass (MeV) for Pu-239 -> U-236 + alpha
     double beta2 = 0.215;
     double beta4 = 0.093;
     double Rd0 = 7.41;              // fm
@@ -259,6 +259,70 @@ MatrixXcd to_wavefunction(const MatrixXcd& u, double dr, int l) {
 }
 
 
+double compute_half_life(const PotConst& Vtot,
+                         const VectorXd& theta,
+                         double E_MeV,
+                         double dr,
+                         Index steps) {
+    constexpr double c_fm_per_s = 2.99792458e23; // speed of light in fm/s
+    const Index angles = theta.size();
+    const double dtheta = (theta(angles - 1) - theta(0)) / (angles - 1);
+
+    // Asymptotic alpha velocity v = c * sqrt(2 E / mu) [fm/s]
+    const double v_out = c_fm_per_s * std::sqrt(2.0 * E_MeV / Vtot.meow);
+
+    double lambda_total = 0.0;
+    double weight_total = 0.0;
+
+    for (Index j = 0; j < angles; ++j) {
+        double th = theta(j);
+        // Only integrate over [0, pi] to avoid double-counting
+        if (th > M_PI + 1e-12) break;
+
+        // Find inner turning point r2 and outer turning point r3
+        Index i2 = find_inner_turning_point(Vtot, th, E_MeV, dr, steps - 1);
+        if (i2 < 2) continue;
+
+        Index i3 = -1;
+        double prev = potential(Vtot, i2 * dr, th) - E_MeV;
+        for (Index i = i2 + 1; i < steps; ++i) {
+            double curr = potential(Vtot, i * dr, th) - E_MeV;
+            if (prev >= 0.0 && curr < 0.0) {
+                i3 = i;
+                break;
+            }
+            prev = curr;
+        }
+        if (i3 < 0) continue;
+
+        // WKB Gamow integral G = int_{r2}^{r3} sqrt(2*mu/hbar^2 * (V - E)) dr
+        double gamow = 0.0;
+        for (Index i = i2; i <= i3; ++i) {
+            double diff = potential(Vtot, i * dr, th) - E_MeV;
+            if (diff > 0.0) {
+                double kappa = std::sqrt(Vtot.con * diff);
+                double w_r = (i == i2 || i == i3) ? 0.5 : 1.0;
+                gamow += w_r * kappa * dr;
+            }
+        }
+
+        double P_theta = std::exp(-2.0 * gamow);
+        double r2 = i2 * dr;
+        double f_theta = v_out / (2.0 * r2); // assault frequency [s^-1]
+        double lambda_theta = f_theta * P_theta;
+
+        double w_th = (j == 0 || std::abs(th - M_PI) < 1e-6) ? 0.5 : 1.0;
+        double sin_w = w_th * std::sin(th) * dtheta;
+        lambda_total += lambda_theta * sin_w;
+        weight_total += sin_w;
+    }
+
+    if (weight_total <= 0.0 || lambda_total <= 0.0) return -1.0;
+    double lambda_avg = lambda_total / weight_total;
+    return std::log(2.0) / lambda_avg; // half-life in seconds
+}
+
+
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -336,6 +400,11 @@ int main(int argc, char* argv[]) {
 
     // Probability at z, rho plane (log10|u|^2)
     plot_z_rho(psi, theta, dr, E.real(), r_plot, true);
+
+    double T_half_s = compute_half_life(Vtot, theta, E.real(), dr, steps);
+    double T_half_yr = T_half_s / (365.25 * 24.0 * 3600.0);
+    cout << "Half-life T_1/2 = " << T_half_s << " s ("<< T_half_yr << " years)\n";
+
 
     return 0;
 }
