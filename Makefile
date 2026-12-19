@@ -1,10 +1,10 @@
-CXX=g++
+CXX = g++
 CXXFLAGS = -std=c++20 -Wall -O2 -I /usr/include/eigen3 -I libs
 
 TARGET = build/qtie
 TEST_TARGET = build/test_qtie
 
-SRCS = main.cpp
+SRCS = main.cpp libs/plotter.cpp
 OBJS = $(SRCS:%.cpp=build/%.o)
 
 TEST_SRCS = test.cpp
@@ -22,11 +22,9 @@ test: $(TEST_TARGET)
 $(TEST_TARGET): $(TEST_OBJS)
 	$(CXX) $(CXXFLAGS) -o $(TEST_TARGET) $(TEST_OBJS)
 
-build/%.o: %.cpp | build
+build/%.o: %.cpp
+	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
-
-build:
-	mkdir -p build
 
 clean:
 	rm -rf build
