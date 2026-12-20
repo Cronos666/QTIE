@@ -1,4 +1,4 @@
-## Quantum Time-dependent Isotope Engine
+## Quantum Time-independent Isotope Engine
 ---
 
 

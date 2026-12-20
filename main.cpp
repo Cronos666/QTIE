@@ -22,6 +22,7 @@
 #include <iostream>
 #include <vector>
 #include <Eigen/Dense>
+#include <cstdlib>
 #include "dirac.h"
 #include "numet.h"
 #include "plotter.h"
@@ -43,6 +44,7 @@ struct PotConst {
     double v0 = 150.0;              // MeV
     int l = 0;
     double con = 2.0 * meow / (hbar * hbar);
+    double S_alpha = 1.0;           // Preformation factor (1.0 = bare WKB, ~0.001-0.01 for even-even, smaller for odd-A)
 };
 
 
@@ -318,32 +320,31 @@ double compute_half_life(const PotConst& Vtot,
     }
 
     if (weight_total <= 0.0 || lambda_total <= 0.0) return -1.0;
-    double lambda_avg = lambda_total / weight_total;
+    double lambda_avg = (lambda_total / weight_total) * Vtot.S_alpha;
     return std::log(2.0) / lambda_avg; // half-life in seconds
 }
 
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
+    if (argc<6){
+      cout<<"You need to specify at least 5 arguments!\n";
+      cout<<"qtie {well depth} {alpha energy} {quantum number} {3d plot (Y/N)} {|psi|^2 plot (Y/N)} {plot range} {Preformation factor}\n";
+      return -1;
+    }
     std::cout << "---------------------------------------\n";
     std::cout << " Quantum Time-independent Isotope Engine\n";
     std::cout << "---------------------------------------\n";
 
     PotConst Vtot;
 
-    cout<<"Saxon depth MeV: "; 
-    cin>>Vtot.v0;
-
-    double e_re, e_im;
-    cout<<"E real part: ";
-    cin>>e_re;
-    cout<<"E im part: ";
-    cin>>e_im;
-    cout<<"orbiral quantum number: ";
-    cin>>Vtot.l;
-  
+    char* end = nullptr;
+    Vtot.v0=strtod(argv[1],&end);
+    double e_re=strtod(argv[2],&end);
+    Vtot.l=strtod(argv[3],&end);
+    bool d3      = (std::strcmp(argv[4], "Y") == 0);
+    bool modpsi  = (std::strcmp(argv[5], "Y") == 0);
+    
+    if (argc>6){Vtot.S_alpha=strtod(argv[6], &end);}
 
     // 2*PI circle
     const Eigen::Index angles = 360;
@@ -351,7 +352,7 @@ int main(int argc, char* argv[]) {
     const double dtheta = (2.0 * M_PI) / (angles - 1);
 
     // Arbitrary alpha energy (e.g., 5.26 MeV)
-    complex<double> E(e_re, e_im);
+    complex<double> E(e_re, 0);
     double dr = 0.01;
     Index steps = 20000; // r_max = 80 fm (well past the ~50.4 fm turning point)
 
@@ -376,7 +377,10 @@ int main(int argc, char* argv[]) {
     //    then continue outward from r_far across the outer turning point r3
     const double r_norm = 15.0; // fm (normalization sphere radius)
     const double r_far  = 50.0; // fm (just inside the ~50.3 fm outer turning point)
-    const double r_plot = 180.0; // fm (plotting radius, includes outside the barrier)
+    
+    double r_plot = 180.0; // fm (plotting radius, includes outside the barrier)
+    if (argc>7){ r_plot = strtod(argv[7], &end);}
+    
     const Index idx_far  = std::min(steps - 1, static_cast<Index>(std::llround(r_far / dr)));
     const Index idx_norm = std::min(idx_far,   static_cast<Index>(std::llround(r_norm / dr)));
 
@@ -395,16 +399,16 @@ int main(int argc, char* argv[]) {
     // 3. Convert u(r, theta) to psi(r, theta) = u / r
     MatrixXcd psi = to_wavefunction(u, dr, Vtot.l);
 
-    // 3D probability density |psi(x, y, z)|^2
-//    plot_wave3d(psi, dr, dtheta, E.real(), r_plot, /*step=*/2.0);
-
-    // Probability at z, rho plane (log10|u|^2)
-    plot_z_rho(psi, theta, dr, E.real(), r_plot, true);
 
     double T_half_s = compute_half_life(Vtot, theta, E.real(), dr, steps);
     double T_half_yr = T_half_s / (365.25 * 24.0 * 3600.0);
     cout << "Half-life T_1/2 = " << T_half_s << " s ("<< T_half_yr << " years)\n";
 
+    // 3D probability density |psi(x, y, z)|^2
+    if (d3){plot_wave3d(psi, dr, dtheta, E.real(), r_plot, /*step=*/2.0);}
+
+    // Probsability at z, rho plane (log10|u|^2)
+    if (modpsi){ plot_z_rho(psi, theta, dr, E.real(), r_plot, true);}
 
     return 0;
 }
