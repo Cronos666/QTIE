@@ -58,7 +58,7 @@ $$
 * **Coulomb potential ($V_C$):**
 
 $$
-V_C(r, \theta) = \begin{cases} \dfrac{Z_1 Z_2 k}{2 R(\theta)}\left(3 - \dfrac{r^2}{R(\theta)^2}\right), & r \le R(\theta) \dfrac{Z_1 Z_2 k}{r}\left[1 + \dfrac{3}{5}\left(\dfrac{R_{d0}}{r}\right)^2 \beta_2 Y_{20}(\theta) + \dfrac{1}{3}\left(\dfrac{R_{d0}}{r}\right)^4 \beta_4 Y_{40}(\theta)\right], & r > R(\theta) \end{cases}
+V_C(r, \theta) = \begin{cases} \dfrac{Z_1 Z_2 k}{2 R(\theta)}\left(3 - \dfrac{r^2}{R(\theta)^2}\right),\\ & r \le R(\theta) \dfrac{Z_1 Z_2 k}{r}\left[1 + \dfrac{3}{5}\left(\dfrac{R_{d0}}{r}\right)^2 \beta_2 Y_{20}(\theta) + \dfrac{1}{3}\left(\dfrac{R_{d0}}{r}\right)^4 \beta_4 Y_{40}(\theta)\right], & r > R(\theta) \end{cases}
 $$
 
 * **Woods–Saxon nuclear potential ($V_W$):**
