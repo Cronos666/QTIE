@@ -19,14 +19,124 @@
 #include "plotter.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <string>
+#include <vector>
+
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using Eigen::Index;
 using Eigen::MatrixXd;
 using Eigen::MatrixXcd;
 using Eigen::VectorXd;
+
+namespace {
+
+struct TempScript {
+    std::string path;
+    FILE* fp = nullptr;
+
+    TempScript() = default;
+    TempScript(const TempScript&) = delete;
+    TempScript& operator=(const TempScript&) = delete;
+
+    ~TempScript() {
+        if (fp) {
+            std::fclose(fp);
+        }
+        if (!path.empty()) {
+            std::remove(path.c_str());
+        }
+    }
+};
+
+bool open_temp_script(TempScript& script) {
+    const char* tmpdir = std::getenv("TMPDIR");
+    std::string pattern = (tmpdir && tmpdir[0] != '\0') ? std::string(tmpdir) : "/tmp";
+    if (pattern.back() != '/') {
+        pattern += '/';
+    }
+    pattern += "qtie_gp_XXXXXX";
+
+    std::vector<char> tmpl(pattern.begin(), pattern.end());
+    tmpl.push_back('\0');
+
+    int fd = mkstemp(tmpl.data());
+    if (fd < 0) {
+        std::cerr << "Failed to create temporary gnuplot script.\n";
+        return false;
+    }
+
+    script.path.assign(tmpl.data());
+    script.fp = fdopen(fd, "w");
+    if (!script.fp) {
+        close(fd);
+        std::cerr << "Failed to open temporary gnuplot script for writing.\n";
+        return false;
+    }
+    return true;
+}
+
+bool run_gnuplot_script(TempScript& script) {
+    if (!script.fp) {
+        return false;
+    }
+
+    const bool write_ok = (std::fflush(script.fp) == 0) && (std::ferror(script.fp) == 0);
+    const int close_rc = std::fclose(script.fp);
+    script.fp = nullptr;
+
+    if (!write_ok || close_rc != 0) {
+        std::cerr << "Failed to finish writing temporary gnuplot script.\n";
+        return false;
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        std::cerr << "Failed to fork gnuplot process.\n";
+        return false;
+    }
+    if (pid == 0) {
+        char prog[] = "gnuplot";
+        execlp(prog, prog, script.path.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            std::cerr << "Failed waiting for gnuplot process.\n";
+            return false;
+        }
+    }
+
+    if (WIFEXITED(status)) {
+        int code = WEXITSTATUS(status);
+        if (code == 127) {
+            std::cerr << "Warning: gnuplot exited with code 127 (exec failed or gnuplot not in PATH).\n";
+            return false;
+        }
+        if (code != 0) {
+            std::cerr << "Warning: gnuplot exited with code " << code << "\n";
+            return false;
+        }
+        return true;
+    }
+    if (WIFSIGNALED(status)) {
+        std::cerr << "Warning: gnuplot terminated by signal " << WTERMSIG(status) << "\n";
+        return false;
+    }
+    std::cerr << "Warning: gnuplot exited with status " << status << "\n";
+    return false;
+}
+
+} // namespace
 
 bool plot_wave3d(const MatrixXcd& psi,
                  double dr,
@@ -34,11 +144,22 @@ bool plot_wave3d(const MatrixXcd& psi,
                  double E_MeV,
                  double limit,
                  double step) {
-    FILE* gp = popen("gnuplot", "w");
-    if (!gp) {
-        std::cerr << "Failed to open gnuplot pipe.\n";
+    if (psi.rows() < 2 || psi.cols() < 2 || dr <= 0.0 || dtheta <= 0.0 || limit <= 0.0) {
+        std::cerr << "Invalid input parameters for plot_wave3d.\n";
         return false;
     }
+
+    // Cap grid density so gnuplot stays under ~100k points
+    const double min_step = limit / 30.0;
+    if (step <= 0.0 || step < min_step) {
+        step = min_step;
+    }
+
+    TempScript script;
+    if (!open_temp_script(script)) {
+        return false;
+    }
+    FILE* gp = script.fp;
 
     const Index angles = psi.rows();
     const Index steps  = psi.cols();
@@ -81,20 +202,13 @@ bool plot_wave3d(const MatrixXcd& psi,
         "set format cb '%%.1e'\n"
         "set view equal xyz\n"
         "set palette rgbformulae 33,13,10\n"
-        "set ticslevel 0\n"
+        "set xyplane at 0\n"
         "splot $wave3d using 1:2:3:4 with points pt 7 ps 0.85 palette notitle\n"
         "pause mouse close\n",
         E_MeV
     );
 
-    std::fflush(gp);
-    int gp_status = pclose(gp);
-    if (gp_status != 0) {
-        std::cerr << "Warning: gnuplot exited with status " << gp_status << "\n";
-        return false;
-    }
-
-    return true;
+    return run_gnuplot_script(script);
 }
 
 bool plot_z_rho(const MatrixXcd& psi,
@@ -109,26 +223,25 @@ bool plot_z_rho(const MatrixXcd& psi,
         return false;
     }
 
-    FILE* gp = popen("gnuplot", "w");
-    if (!gp) {
-        std::cerr << "Failed to open gnuplot pipe.\n";
+    const Index angles  = psi.rows();
+    const Index steps   = psi.cols();
+    const Index idx_max = std::min(steps - 1, static_cast<Index>(std::llround(r_max / dr)));
+    if (idx_max < 1) {
+        std::cerr << "Invalid radial range for plot_z_rho.\n";
         return false;
     }
 
-    const Index angles   = psi.rows();
-    const Index steps    = psi.cols();
-    const Index idx_max  = std::min(steps - 1, static_cast<Index>(std::llround(r_max / dr)));
-    if (idx_max < 1) {
-        std::cerr << "Invalid radial range for plot_z_rho.\n";
-        pclose(gp);
+    TempScript script;
+    if (!open_temp_script(script)) {
         return false;
     }
+    FILE* gp = script.fp;
 
     const Index r_stride = std::max<Index>(1, idx_max / 150);
     const Index a_stride = 2;
     MatrixXd psi2 = psi.leftCols(idx_max + 1).cwiseAbs2();
     const double psi2_max  = psi2.maxCoeff();
-    const double log_floor = (psi2_max > 0.0) ? psi2_max * 1e-200 : 1e-300;
+    const double log_floor = (psi2_max > 0.0) ? std::max(psi2_max * 1e-50, 1e-300) : 1e-300;
 
     auto emit_row = [&](Index j) {
         double c = std::cos(theta(j));
@@ -186,12 +299,5 @@ bool plot_z_rho(const MatrixXcd& psi,
         cb_fmt
     );
 
-    std::fflush(gp);
-    int gp_status = pclose(gp);
-    if (gp_status != 0) {
-        std::cerr << "Warning: gnuplot exited with status " << gp_status << "\n";
-        return false;
-    }
-
-    return true;
+    return run_gnuplot_script(script);
 }

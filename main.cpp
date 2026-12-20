@@ -338,7 +338,7 @@ int main(int argc, char* argv[]) {
     bool d3      = (std::strcmp(argv[4], "Y") == 0);
     bool modpsi  = (std::strcmp(argv[5], "Y") == 0);
     
-    if (argc>6){Vtot.S_alpha=strtod(argv[6], &end);}
+    if (argc>7){Vtot.S_alpha=strtod(argv[7], &end);}
 
     // 2*PI circle
     const Eigen::Index angles = 360;
@@ -373,7 +373,7 @@ int main(int argc, char* argv[]) {
     const double r_far  = 50.0; // fm (just inside the ~50.3 fm outer turning point)
     
     double r_plot = 180.0; // fm (plotting radius, includes outside the barrier)
-    if (argc>7){ r_plot = strtod(argv[7], &end);}
+    if (argc>6){ r_plot = strtod(argv[6], &end);}
     
     const Index idx_far  = std::min(steps - 1, static_cast<Index>(std::llround(r_far / dr)));
     const Index idx_norm = std::min(idx_far,   static_cast<Index>(std::llround(r_norm / dr)));
