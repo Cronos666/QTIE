@@ -145,15 +145,9 @@ void stitch_inward_tail(MatrixXcd& u,
     const double r_far_actual = idx_far * dr;
     VectorXcd y_in0(angles);
     VectorXcd y_in1(angles);
-    bool warned_non_barrier = false;
 
     for (Index j = 0; j < angles; ++j) {
         double V_far = potential(Vtot, r_far_actual, theta(j));
-        if (!warned_non_barrier && V_far <= E.real()) {
-            std::cerr << "Warning: V(r_far) <= Re(E) at angle index " << j
-                      << " (r_far = " << r_far_actual << " fm is not inside the barrier).\n";
-            warned_non_barrier = true;
-        }
         // Principal root has Re(kappa_far) > 0 for V_far > Re(E) (supports complex E)
         complex<double> kappa_far = std::sqrt(Vtot.con * (complex<double>(V_far, 0.0) - E));
         y_in0(j) = 1e-12;
