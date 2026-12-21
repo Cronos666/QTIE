@@ -20,6 +20,8 @@
 % Czcionka Times New Roman
 \usepackage{mathptmx}
 
+\usepackage[hidelinks]{hyperref}
+
 % Marginesy 2 cm
 \geometry{top=2cm,bottom=2cm,left=2cm,right=2cm}
 
@@ -83,7 +85,7 @@
 \addtolength{\cftsecnumwidth}{1em}
 
 \begin{abstract}
-  lorem ipsum dolor
+  Stworzono model numeryczny w języku C++ służący do wyznaczenia czasu połowicznego rozpadu $\alpha$ izotopu $^{239}Pu$ oraz rozkładu prawdopodobieństwa funkcji falowej cząstki $\alpha$ w jądrze izotopu i jego okolicach podczas tunelowania. Skorzystano z potencjału Woodsa-Saxona z uwzględnieniem potencjału kulombowskiego oraz odśrodkowego. Otrzymany czas półżycia zauważalnie różni się od danych eksperymentalnych, lecz biorąc pod uwagę ilość uproszczeń, trafność wyniku jest zadowalająca.
 \end{abstract}
 
 \section{Wstęp teoretyczny}
@@ -95,13 +97,13 @@
     
     \textbf{Potencjał całkowity}\cite{woods} określony jest jako suma trzech potencjałów - potencjału Woodsa-Saxona, potencjału kulombowskiego i potencjału odśrodkowego.
     Potencjał Woodsa-Saxona określony jest jako
-    \begin{equation}
+    \begin{equation}\label{eq:woods}
         U_{WS}(r) = -\frac{V_0}{1+\exp(\frac{r-R}{a})}
     \end{equation}
-    gdzie $R=r_0A^{1/3}$ promieniem atomowym ($r_0=1,25\;\mathrm{fm}$, $A$ - liczba masowa), $r$ - odległością od centrum jądra atomowego, $V_0$ - głębokość studni potencjału, $a$ - współczynnik dyfuzyji powierzchniowej (opisujący szerokość studni potencjału)
+    gdzie $R=r_0A^{1/3}$ promieniem atomowym ($r_0=1,25\;\mathrm{fm}$, $A$ - liczba masowa), $r$ - odległością od centrum jądra atomowego, $V_0$ - głębokość studni potencjału, $a$ - współczynnik dyfuzyji powierzchniowej (opisujący szerokość studni potencjału); 0,55 fm.
 
     Potencjał kulombowski:
-    \begin{equation}
+    \begin{equation}\label{eq:kulomb}
         U_C(r,\theta) = \frac{Z_\alpha Z_D e^2}{4\pi \epsilon_0}\cdot 
         \begin{cases}
             \frac{1}{2R(\theta)}\left( 3 - \frac{r^2}{R^2(\theta)} \right)\quad &\mathrm{dla}\; r\le R(\theta)\\
@@ -118,11 +120,16 @@
         \item $r$ - odległość od centrum jądra atomowego
         \item $R_0$ - promień sferyczny jądra
         \item $\beta_2,\,\beta_4$ - parametry deformacyjne
-        \item $Y_{20},\,Y_{40}$ - deformacyjne harmoniki sferyczne; zależność promienia jądra od kąta $\theta$
+        \item $Y_{20},\,Y_{40}$ - deformacyjne harmoniki sferyczne; zależność promienia jądra od kąta $\theta$:
     \end{itemize}
-
+    $$
+    \begin{cases}
+     Y_{20} (\theta) = \frac{1}{4}\sqrt{\frac{5}{\pi}}\big(3\cos^2\theta - 1) \\
+     Y_{40}(\theta) = \frac{3}{16}\sqrt{\frac{1}{\pi}}\big(35\cos^4\theta - 30\cos^2\theta + 3\big)
+    \end{cases}
+    $$
     Potencjał odśrodkowy:
-    \begin{equation}
+    \begin{equation}\label{eq:odsrodkowy}
         U_l = \frac{l(l+1)\hbar^2}{2\mu r^2}
     \end{equation}
     gdzie $l$ - orbitalna liczba kwantowa, $\mu$ - masa zredukowana, $r$ - odległość od centrum jądra atomowego.
@@ -159,14 +166,57 @@
     Tak więc dzięki tej metodzie możemy obliczyć wartości funkcji falowej w kolejnych punktach przestrzeni.
 
     Chociaż w programie wykorzystujemy trójwymiarową funkcję falową, a metoda Numerova wykorzystywana jest w przypadkach jednowymiarowych, to jest ona wykorzystywana tu, ponieważ w wypadku tego modelu funkcja falowa zmienia się jedynie radialnie, co opisano w poprzednim punkcie.
+
+    \textbf{Teoria Gamowa \cite{gamow}} - model opisu rozpadu alfa zaproponowany przez George'a Gamowa, który po raz pierwszy użył w obliczeniach teorię tunelowania. %DO OPISANIA WRAZ Z CAŁKĄ LICZONĄ W PROGRAMIE
+
+    Zakładamy że cząstka alfa znajduje się wewnątrz jądra (w tym wypadku izotopu uranu-235) i znajduje się w ciągłym ruchu uderzając o ściany, a trzymana jest wewnątrz jądra przez barierę potencjału. Istnieje niewielka szansa, że uderzając, cząstka alfa przetuneluje przez barierę. Możemy obliczyć stałą rozpadu:
+    \begin{equation}
+        \lambda = f\cdot P
+    \end{equation}
+    gdzie $f$ - częstotliwość zderzeń, $P$ - prawdopodobieństwo przejścia przez barierę pojedynczego zderzenia.
+    Zakładając ruch cząstki z stałą prędkością możemy obliczyć częstotliwość zderzeń:
+    \begin{equation}
+        f = \frac{v}{2r_2}
+    \end{equation}
+    gdzie $v$ średnią liniową prędkością cząstki alfa, $r_2$ wewnętrznym punktem zwrotnym. 
+
+    Prawdopodobieństwo przejścia możemy zapisać jako całkę gamowa:
+    \begin{equation}
+        \ln P = G(\theta) = \int_{r_2}^{r_3} \kappa\cdot dr = \int_{r_2}^{r_3} \frac{\sqrt{2\mu(V - E)}}{\hbar}dr
+    \end{equation}
+    gdzie $r_2$ wewnętrznym punktem zwrotnym (miejscem wewnątrz bariery, gdzie $V=E$, a dalej $V>E$, czyli początek tunelowania), $r_3$ zewnętrznym punktem zwrotnym (miejscem gdzie potencjał z powrotem staje się mniejszy od energii układu), $\mu$ masą zredukowaną, $V$ potencjałem całkowitym, $E$ energią układu, $\hbar$ zredukowaną stałą Plancka. Prawdopodobieństwo przyjmuje więc postać:
+    \begin{equation}
+        P = \exp(-2G(\theta))
+    \end{equation}
+    Warto zaznaczyć, że w przypadku poniższego modelu, mamy do czynienia z obliczaniem prawdopodobieństwa dla każdego kąta na półsferze, więc powinniśmy zapisać $P=P(\theta)$.
+        
     
 
 \section{Metodyka i działanie programu}
     \subsection{Założenia programu}
-        %Tu będą założenia czyli: jaki jest cel programu (szczegółowo, co jak ma wyglądać, jaki ma być efekt proramu np. wykres funkcji falowej or whatever), wymienienie użytych sposobów i metod (omówienie w następnym podrozdziale), no i sprawdzenie poprawności z teorią. 
-        % a i ważne że mamy siatke na ktorej modelujemy to wszystko
+        
+        % Zalecane parametry uruchomienia?
+        
+        Program ma za zadanie obliczenie numeryczne prawdopodobieństwa znalezienia cząstki $\alpha$ z rozpadu $^{239}Pu$ w potencjale $^{235}U$. Gęstość prawdopodobieństwa powinna być przedstawiana w postaci wykresu kartezjańskiego 3D, lub wykresu gęstości prawdopodobieństwa na powierzchni $(z,\rho)$ gdzie $z=r\cos\theta$, $\rho = r\sin\theta$.\\
+        Program ma także wyliczyć czas połowicznego rozpadu izotopu plutonu-239 i wyświetlać go w konsoli programu.
+
+        Program przyjmuje wartości początkowe, wpisane w konsoli:
+        \begin{itemize}
+            \item $V_0$ - głębokość studni potencjału Woodsa-Saxona w MeV,
+            \item $E_\alpha$ - energia cząstki alfa,
+            \item $l$ - orbitalna liczba kwantowa (zakres całkowity 0-6),
+            \item $d_3$ [Y/N] - czy generować wykres 3d,
+            \item $mod\_psi$ [Y/N] - czy generować wykres gęstości prawdopodobieństwa na przekroju,
+            \item $r_{plot}$ [opcjonalne] - zakres rysowania wykresu (domyślnie $180$ fm),
+            \item $S_{\alpha}$ [opcjonalne] - czynnik preformacji (domyślnie $S_\alpha = 1$)
+        \end{itemize}
+
+        Sprawdzenie poprawności wykonanych obliczeń będzie w postaci porównania obliczonego czasu połowicznego rozpadu do przyjętych modeli.
+
+        Obliczane prawdopodobieństwo jest na trójwymiarowej siatce o kroku 1/100 fm dla obliczeń, 2 fm dla wykresu 3D i 2D.
+        
     
-    \subsection{Omówienie metod}
+    \subsection{Omówienie działanie programu}
         %omówienie tego co zrobił Kacper w programie, kolejnych funkcji etc. i jak sprawdziliśmy działanie programu z teorią
         \subsubsection{Plik dirac.h}
             W tym pliku zdefiniowano własną klasę \textit{Dirac}, która pozwala przechowywać stan kwantowy (w postaci wektora liczb zespolonych) oraz przeprowadzać operacje za pomocą notacji Diraca (tzw. ket i bra).
@@ -197,19 +247,117 @@
 
             Po sprawdzeniu poprawności wprowadzonych $y_0$, $y_1$ oraz $n$ kod oblicza macierz wyników.
 
+        \subsubsection{Pliki plotter.h oraz plotter.cpp}
+            Plik nagłówkowy zawiera dwie deklaracje funkcji. Pierwsza \textit{plot\_wave3d()} służy do rysowania wykresu 3d rozkładu funkcji falowej. Druga \textit{plot\_z\_rho()} służy do rysowania przekroju podłużnego w płaszczyźnie $(z, \rho) $.
+
+            Plik \textit{plotter.cpp} zawiera właściwą definicje funkcji z wykonywanymi poleceniami. Wykresy wykonywane są za pomocą \textit{gnuplot}.
+
         \subsubsection{Plik główny}
-            
+            Ten plik składa się z wielu funkcji. Opisywane będą po kolei.
 
-\section{Wyniki działania programu}
-    %Co uzyskaliśmy, czy spełniliśmy założenia + obrazek jakiś z wykresików or sth. Czy się zgadzają z teorią coś takiego.
+            Struktura \textit{PotConst} zawiera stałe fizyczne i kilka parametrów potrzebnych do obliczeń potencjału.
 
-\section{Wnioski}
-\subsection{Elementy wygenerowane przez AI}
-    % Tu czekam na prompty
+            Funkcja \textit{potential()} liczy potencjał całkowity zgodnie z równaniami \eqref{eq:woods}-\eqref{eq:odsrodkowy}.
+
+            Funkcja \textit{find\_inner\_turning\_point()} oblicza wewnętrzny punkt zwrotny $r_2$, czyli miejsce początku tunelowania cząstki alfa przez barierę potencjału uranu-235. Dzieje się to wtedy, gdy potencjał jest większy od energii cząstki alfa. Zgodnie z fizyką klasyczną taka kombinacja nie powinna być możliwa, ponieważ:
+            \begin{equation}
+                E_k = E - V
+            \end{equation}
+            lecz w fizyce jest to możliwe. Kiedy Potencjał staje się większy od energii cząstki, to dochodzi do tunelowania.
+
+            Funkcja \textit{stitch\_inward\_tail()} ma za zadanie zapobiec eksplozji rozwiązania wewnątrz bariery podczas tunelowania, która następuje przy wykonywaniu metody Numerova od początku bariery do jej końca. Dlatego aby uzyskać rozwiązania wewnątrz bariery bierze się punkt $r_{far}$ wewnątrz tej bariery i całkuje się od $r_{far}$ do wewnętrznego punktu zwrotnego (na odwrót, dlatego \textit{inward}), następnie sprawdza poprawność i skleja funkcję od wewnętrznego punktu zwrotnego $r_2$ do $r_{far}$. Następnie uruchamiana jest funkcja metody Numerova w zwyczajnym kierunku od $r_{far}$ do samego końca siatki.
+
+            Funkcja \textit{compute\_3d\_norm()} liczy trójwymiarową całkę normalizacyjną za pomocą metody trapezów. Normalizacja obejmuje kulę o promieniu $15\;\mathrm{fm}$, czyli jądro uranu-235 i początek bariery kulombowskiej. %whatever that means
+
+            Funckja \textit{to\_wavefunction()} konwertuje zredukowaną funkcję falową $u=r\psi$ z powrotem do zwykłej funkcji falowej $\psi$.
+
+            Funkcja \textit{compute\_half\_life()} liczy czas połowicznego rozpadu izotopu uranu-235 zakładając model Gamowa zgodnie z wzorem:
+            \begin{equation}
+                T_{1/2} = \frac{\ln 2}{S_\alpha \lambda} \quad\text{gdzie: }\lambda=f \cdot P
+            \end{equation}
+            $\lambda$ jest stałą rozpadu, $f$ częstością zderzeń z ścianą potencjału, $P$ szansą na przejście przez barierę potencjału przy pojedynczym zderzeniu, $S_\alpha$ czynnikiem preformacji. Czynnik preformacji określa prawdopodobieństwo, że wewnątrz macierzystego jądra uformowała się już gotowa cząstka alfa przed tunelowaniem. Można też spojrzeć na to tak, że skaluje całą stałą rozpadu.\cite{preformation}\\
+            Funkcja ta dla każdego kąta na górnej półsferze znajduje początek i koniec bariery, liczy całkę Gamowa, częstość zderzeń z ścianą i uzyskuje stałą rozpadu dla każdego kąta. Następnie uśrednia stałą po sferze i mnoży przez czynnik preformacji. Na podstawie przeskalowanej średniej wylicza czas połowicznego rozpadu.
+
+\section{Wyniki i wnioski}
+    \subsection{Wyniki działania programu}
+       %eeeee idk co tu dać. zgaduję że po prostu jak działa ten nasz rozpad czy coś.
+        %Co uzyskaliśmy, czy spełniliśmy założenia + obrazek jakiś z wykresików or sth. Czy się zgadzają z teorią coś takiego.
+        Poniżej znajdują się wykresy otrzymanego rozkładu prawdopodobieństwa.
+        \begin{figure}[h]
+            \centering
+            \includegraphics[width=0.7\linewidth]{wykres_2d_150mev.png}
+            \caption{Wykres 2D prawdopodobieństwa dla $V_0$ = 150 MeV w skali logarytmicznej. Zakres rysowania 200 fm.}
+            \label{fig:placeholder}
+        \end{figure}
+        \begin{figure}[h!]
+            \centering
+            \includegraphics[width=0.7\linewidth]{kulka_bezprzekroju.png}
+            \caption{Trójwymiarowy rozkład prawdopodobieństwa dla tych samych liczb. Zakres 30 fm.}
+            \label{fig:placeholder}
+        \end{figure}
+        
     
-\subsection{Wnioski studenckie}
-    %eeeee idk co tu dać. zgaduję że po prostu jak działa ten nasz rozpad czy coś.
-
+    
+    
+        Liczby $E_\alpha = 5,2445$ MeV oraz $l = \frac{1}{2}$ to dobrze zdefiniowane stałe fizyczne, których nie można traktować jako parametry do zmiany. Jest nim jednak $V_0$, mogące przyjmować uzasadniony zakres 130 - 180 MeV. Dla różnych głębokości studni $T_{1/2}$ wynosi:\\
+        \begin{table}[h]
+            \centering
+            \begin{tabular}{|c|c|}
+                \hline
+                $V_0$ [MeV]& $T_{1/2}$ [yr] \\
+                \hline\hline
+                130 & 3,1120\\
+                140 & 2,6280\\
+                150 & 2,2439 \\
+                160 & 1,9381\\
+                170 & 1,6910\\
+                180 & 1.4884\\
+                \hline
+            \end{tabular}
+            \caption{Obliczone czasy połowicznego rozpadu dla różnych wartości $V_0$.}
+            \label{tab:placeholder}
+        \end{table}
+    \newpage
+    \subsection{Wnioski fizyczne}
+        Widoczne prążki na rys. 1. to efekt uwzględnienia harmonik sferycznych, nadających rozpadowi mniej preferowane kierunki na skutek zwiększenia bariery w tym kierunku.
+    
+        Przyczyną błędu $T_{1/2}$ o 4 rzędy wielkości względem wartości oczekiwanej (24 110 lat) jest eksponencjalne przekładanie się niewielkich różnic w energiach na różnice w wartościach mierzalnych i makroskopowych (najmniejsze zmiany $E_\alpha$ przesuwały wynik o rzędy wielkości). W fizyce jądrowej błąd o "tylko" 4 rzędy wielkości przy modelu na tyle uproszczonym można uznać za satysfakcjonujący wynik. \\
+        W publikacjach na powiązane tematy używany w celu korekty jest \textit{preformation factor $S_\alpha$} odpowiednio skalujący czas półżycia. W  \cite{preformation} znaleziono wyrażenie:
+        \begin{equation}
+            \log_{10}S_\alpha = a + b(A_1^{\frac{1}{6}}+A_2^{\frac{1}{6}}) + c\frac{N}{\sqrt{E_\alpha}} + d \sqrt{l(l+1)} + h
+        \end{equation}
+        Gdzie N - liczba neutronów w jądrze-matce (143), $A_1, A_2$ - liczby masowe córek (4 i 235), współczynniki $a-h$ - dla jądra nieparzysto-parzystego o N>126:
+        $a = 37,241; b = -10,9; c = 0,04; d=-0,088; h = -0,323$. Daje to
+        \begin{equation}
+            S_\alpha \approx 0,033816
+        \end{equation}
+        Co zwiększa $T_{1/2}$ do
+        \begin{table}[h]
+            \centering
+            \begin{tabular}{|c|c|}
+                \hline
+                $V_0$ [MeV]& $T_{1/2}$ [yr] \\
+                \hline\hline
+                130 & 92,2637\\
+                140 & 77,7156\\
+                150 & 66,3561 \\
+                160 & 57,3130\\
+                170 & 50,0054\\
+                180 & 44,0131\\
+                \hline
+            \end{tabular}
+            \caption{Obliczone czasy połowicznego rozpadu dla różnych wartości $V_0$, po uwzględnieniu $S_\alpha$.}
+            \label{tab:placeholder}
+        \end{table}\\
+        To już tylko 2 rzędy "z hakiem".
+        
+    \subsection{Elementy wygenerowane przez AI}
+     Podczas pracy nad kodem korzystano z modelu Gemini stworzongo przez firmę Google. AI używano głównie do bieżącej wefyrikacji poprawności kodu oraz usprawnień numerycznych. W sytuacjach trudnych do wyjaśnienia wyników i braku informacji w publikacjach, używano AI do uzyskania odpowiedzi na pytania. 
+        % Tu czekam na prompty
+    
+    \subsection{Wnioski studenckie nt. AI}
+    AI definitywnie pomaga w usprawnieniu pracy z kodem (wyłapywanie trudnych do zlokalizowania błędów, zwłaszcza w składni C++), lecz ważna jest dokłada analiza wyników oraz bieżące śledzenie progressu. Sztuczna inteligencja ma tendencję do zapominania własnych detali i przeczenia samej sobie sprzed kilku promptów. Zdrowym zwyczajem jest dokładne przeczytanie kodu wygenerowanego przez AI i zweryfikowanie, czy cel wygenerowanego kodu pokrywa się z naszym, oraz czy łatwe jest zintegrowanie go z resztą projektu.
+    
 
 
 %\begin{figure}[H]
